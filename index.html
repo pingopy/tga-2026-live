@@ -4,58 +4,122 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>TGA 2026 - Night with Friends</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <style>
 :root{--bg:#07080c;--panel:#12151d;--line:#2a3142;--gold:#e8c36a;--text:#f4f1ea;--muted:#9aa3b5;--ok:#3ecf8e;--chip:#1c2230}
 *{box-sizing:border-box}
 body{margin:0;color:var(--text);font-family:system-ui,sans-serif;background:var(--bg);padding:0 5vw 64px}
 h1{letter-spacing:.08em;font-size:clamp(28px,5vw,48px);margin:24px 0 4px}h1 span{color:var(--gold)}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px;margin:12px 0}
-button,.btn{border:1px solid var(--line);background:var(--chip);color:var(--text);border-radius:999px;padding:8px 14px;cursor:pointer;font-weight:600}
+button{border:1px solid var(--line);background:var(--chip);color:var(--text);border-radius:999px;padding:8px 14px;cursor:pointer;font-weight:600}
 button.active,.primary{background:var(--gold);color:#1a1406;border-color:var(--gold)}
-input,select,textarea{background:#0c0e14;color:var(--text);border:1px solid var(--line);border-radius:10px;padding:10px;font:inherit}
-.row,.friends,.noms,.toolbar,nav{display:flex;gap:8px;flex-wrap:wrap}
+input,select{background:#0c0e14;color:var(--text);border:1px solid var(--line);border-radius:10px;padding:10px;font:inherit}
+.row,.noms,.toolbar,nav{display:flex;gap:8px;flex-wrap:wrap}
 nav{margin:12px 0}.hidden{display:none}.pill,.meta{color:var(--muted);font-size:13px}
 iframe{width:100%;aspect-ratio:16/9;border:0;border-radius:12px;background:#000}
-.friend{display:flex;align-items:center;gap:6px;background:var(--chip);border:1px solid var(--line);border-radius:999px;padding:6px 10px}
 .nom{border:1px solid var(--line);background:#0c0e14;color:var(--text);border-radius:12px;padding:8px 10px;text-align:left}
 .nom.on{border-color:var(--gold);box-shadow:inset 0 0 0 1px var(--gold)}.nom.win{background:rgba(62,207,142,.15);border-color:var(--ok)}
 .cat{border-top:1px solid var(--line);padding:12px 0}.score{display:grid;grid-template-columns:28px 1fr auto;gap:8px;padding:8px 10px;border-radius:12px;background:#0c0e14;margin:6px 0}
-textarea{width:100%;min-height:80px}.ok{color:var(--ok);font-weight:700}
+.ok{color:var(--ok);font-weight:700}
 </style>
 </head>
 <body>
 <h1>THE GAME AWARDS <span>2026</span></h1>
-<p class="pill">10 de dezembro, 21h30 (Brasilia). Cada um vota no proprio dispositivo; os dados ficam salvos no navegador.</p>
+<p class="pill">10 de dezembro, 21h30 (Brasilia). Placar em tempo real: todo mundo ve os mesmos votos.</p>
 <div class="pill" id="countdown"></div>
+<div class="pill" id="status">Conectando...</div>
+<div class="card" id="join"><div class="row"><input id="name" placeholder="Seu nome" maxlength="24"><button class="primary" id="enter">Entrar na mesa</button></div></div>
 <nav><button class="active" data-tab="live">Live</button><button data-tab="vote">Votacao</button><button data-tab="board">Placar</button></nav>
-<div id="tab-live" class="card"><iframe src="https://www.youtube.com/embed/live_stream?channel=UC0JB7TSe49lg56u6qH8y_MQ" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe><p><a href="https://www.youtube.com/@thegameawards" target="_blank" rel="noopener" style="color:#e8c36a">YouTube oficial</a></p><textarea id="notes" placeholder="Notas da live..."></textarea></div>
-<div id="tab-vote" class="hidden"><div class="card"><div class="row"><input id="name" placeholder="Nome" maxlength="24"><button class="primary" id="add">Adicionar</button></div><div class="friends" id="friends" style="margin-top:10px"></div><div class="toolbar" style="margin-top:10px"><select id="voter"></select><button id="clearPerson">Limpar votos</button><button id="export">Exportar JSON</button><button id="importBtn">Importar JSON</button><input id="file" type="file" accept="application/json" class="hidden"></div></div><div class="card" id="cats"></div></div>
+<div id="tab-live" class="card"><iframe src="https://www.youtube.com/embed/live_stream?channel=UC0JB7TSe49lg56u6qH8y_MQ" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe><p><a href="https://www.youtube.com/@thegameawards" target="_blank" rel="noopener" style="color:#e8c36a">YouTube oficial</a></p></div>
+<div id="tab-vote" class="hidden"><div class="card"><span id="who" class="pill"></span> <label class="pill"><input type="checkbox" id="host"> Modo host (marcar vencedores)</label></div><div class="card" id="cats"></div></div>
 <div id="tab-board" class="hidden"><div class="card"><div class="pill" id="progressText"></div><div id="board"></div></div><div class="card" id="details"></div></div>
 <script>
+var SB_URL='https://kvtddaaeizvtupqdcjkl.supabase.co';
+var SB_KEY='sb_publishable_fV4iSJOx9Dg5VqW87CEU7w_UWQqTWrm';
+var sb=supabase.createClient(SB_URL,SB_KEY);
 var CATS=[{id:'goty',name:'Jogo do Ano',pts:3,noms:['007 First Light','Control Resonant','Grand Theft Auto VI','Phantom Blade Zero','Resident Evil Requiem','The Legend of Zelda: Ocarina of Time']},{id:'dir',name:'Melhor Direcao',noms:['Control Resonant','Grand Theft Auto VI','Phantom Blade Zero','Pragmata','Resident Evil Requiem']},{id:'nar',name:'Melhor Narrativa',noms:['007 First Light','The Blood of Dawnwalker','Control Resonant','Grand Theft Auto VI','Resident Evil Requiem']},{id:'art',name:'Melhor Direcao de Arte',noms:['Control Resonant','Grand Theft Auto VI','Mouse: P.I. for Hire','Phantom Blade Zero','The Legend of Zelda: Ocarina of Time']},{id:'score',name:'Melhor Trilha e Musica',noms:['Ace Combat 8: Wings of Theve','Grand Theft Auto VI','The Legend of Zelda: Ocarina of Time','Mixtape','Phantom Blade Zero']},{id:'audio',name:'Melhor Design de Audio',noms:['Ace Combat 8: Wings of Theve','Control Resonant','Grand Theft Auto VI','Resident Evil Requiem','Star Wars: Galactic Racer']},{id:'perf',name:'Melhor Atuacao',noms:['Angela Sant\'Albano (Resident Evil Requiem)','Liam McIntyre (Marvel\'s Wolverine)','Manni L. Perez (Grand Theft Auto VI)','Patrick Gibson (007 First Light)','Rahul Kohli (Saros)']},{id:'impact',name:'Games for Impact',noms:['Big Walk','Cairn','Forever Ago','Life Is Strange: Reunion','lily\'s world XD','Mixtape']},{id:'indie',name:'Melhor Jogo Independente',noms:['Big Walk','Cairn','Denshattack!','Mewgenics','Mina the Hollower']},{id:'debut',name:'Melhor Estreia Indie',noms:['Dressmaker','Esoteric Ebb','Orbitals','Replaced','Silver Pines']},{id:'ongoing',name:'Melhor Jogo em Andamento',noms:['ARC Raiders','Final Fantasy XIV','Fortnite','No Man\'s Sky','The Witcher 3: Wild Hunt']},{id:'community',name:'Melhor Suporte a Comunidade',noms:['Crimson Desert','Helldivers II','No Man\'s Sky','Warframe','The Witcher 3: Wild Hunt']},{id:'mobile',name:'Melhor Jogo Mobile',noms:['Arknights: Endfield','Monster Hunter Outlanders','Neverness to Everness','Pokemon Champions','Where Winds Meet']},{id:'vr',name:'Melhor VR / AR',noms:['Forefront','Into the Radius 2','Little Nightmares VR: Altered Echoes','Teenage Mutant Ninja Turtles: Empire City','Thief VR: Legacy of Shadow']},{id:'action',name:'Melhor Jogo de Acao',noms:['Ace Combat 8: Wings of Theve','Gears of War: E-Day','Onimusha: Way of the Sword','Phantom Blade Zero','Saros']},{id:'aa',name:'Melhor Acao / Aventura',noms:['007 First Light','Control Resonant','Grand Theft Auto VI','The Legend of Zelda: Ocarina of Time','Pragmata','Resident Evil Requiem']},{id:'rpg',name:'Melhor RPG',noms:['The Blood of Dawnwalker','Final Fantasy Resonance','Fire Emblem: Fortune\'s Weave','Monster Hunter Stories 3: Twisted Reflection','Trails in the Sky 2nd Chapter']},{id:'fight',name:'Melhor Jogo de Luta',noms:['2XKO','Avatar Legends: The Fighting Game','Invincible VS','Marvel Tokon: Fighting Souls','My Hero Academia: All\'s Justice']},{id:'family',name:'Melhor Jogo Familiar',noms:['Big Walk','Lego Batman: Legacy of the Dark Knight','Nintendo Switch Sports Resort','Pokemon Pokopia','Yoshi and the Mysterious Book']},{id:'sim',name:'Melhor Sim / Estrategia',noms:['Mewgenics','Planet Zoo 2','Pokemon Pokopia','Slay the Spire II','Star Wars Zero Company']},{id:'sports',name:'Melhor Esporte / Corrida',noms:['EA Sports FC 27','Forza Horizon 6','Nintendo Switch Sports Resort','Screamer','Star Wars: Galactic Racer']},{id:'mp',name:'Melhor Multiplayer',noms:['Big Walk','Call of Duty: Modern Warfare 4','Gears of War: E-Day','Marathon','Meccha Chameleon','Orbitals']},{id:'access',name:'Inovacao em Acessibilidade',noms:['Assassin\'s Creed Black Flag Resynced','Forza Horizon 6','Gears of War: E-Day','Marvel\'s Wolverine','Rhythm Heaven Groove']},{id:'user',name:'Melhor Criacao de Usuario',noms:['A Dream of Silence ReVamped (Baldur\'s Gate 3)','Create Aeronautics (Minecraft)','nopixel V (GTA Online)','Star Wars Droid Tycoon (Fortnite)','TTK (Roblox)']},{id:'voice',name:'Players\' Voice',noms:['Grand Theft Auto VI','The Legend of Zelda: Ocarina of Time','Pragmata','Resident Evil Requiem','Wuthering Waves']},{id:'adapt',name:'Melhor Adaptacao',noms:['Cyberpunk: Edgerunners 2','Fallout (temporada 2)','Mortal Kombat II','Resident Evil','The Super Mario Galaxy Movie']},{id:'esg',name:'Melhor Jogo de Esports',noms:['Counter-Strike 2','Dota 2','League of Legends','Mobile Legends: Bang Bang','Valorant']},{id:'ath',name:'Melhor Atleta de Esports',noms:['Chovy (Gen.G)','donk (Team Spirit)','erde (LOUD)','Yatoro (Team Spirit)','ZywOo (Team Vitality)']},{id:'team',name:'Melhor Equipe de Esports',noms:['Gen.G (League of Legends)','LOUD (Valorant)','Team Falcons (Counter-Strike 2)','Team Falcons (Rocket League)','Team Spirit (Dota 2)','Team Vitality (Counter-Strike 2)']},{id:'creator',name:'Criador de Conteudo do Ano',noms:['CDawg','Cellbit','IShowSpeed','lilsimsie','OhnePixel']},{id:'ant',name:'Jogo Mais Esperado',noms:['Fable','Final Fantasy VII Revelation','God of War Laufey','Resident Evil Veronica','The Witcher IV']}];
-var KEY='tga2026-party-v1';
-function fresh(){return{people:[],votes:{},winners:{},notes:'',voter:''}}
-var state;try{state=JSON.parse(localStorage.getItem(KEY))||fresh()}catch(e){state=fresh()}
-function save(){localStorage.setItem(KEY,JSON.stringify(state))}
-function uid(){return Math.random().toString(36).slice(2,8)}
+var me=localStorage.getItem('tga-me')||'';
+var people=[],votes=[],winners={};
 function esc(s){return String(s).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
 function pts(id){var c=CATS.filter(function(x){return x.id===id})[0];return c&&c.pts?c.pts:1}
-function renderFriends(){var box=document.getElementById('friends');box.innerHTML='';state.people.forEach(function(p){var el=document.createElement('div');el.className='friend';el.innerHTML='<b>'+esc(p.name)+'</b>';var x=document.createElement('button');x.textContent='x';x.onclick=function(){if(!confirm('Remover '+p.name+'?'))return;state.people=state.people.filter(function(q){return q.id!==p.id});delete state.votes[p.id];state.voter=state.people.length?state.people[0].id:'';save();renderAll()};el.appendChild(x);box.appendChild(el)});var sel=document.getElementById('voter');sel.innerHTML=state.people.map(function(p){return'<option value="'+p.id+'">'+esc(p.name)+'</option>'}).join('')||'<option value="">Adicione alguem</option>';if(state.voter)sel.value=state.voter;state.voter=sel.value}
-function renderCats(){var root=document.getElementById('cats');var pid=state.voter;var mine=state.votes[pid]||{};root.innerHTML='<h2>Palpites</h2>';CATS.forEach(function(cat){var w=state.winners[cat.id];var wrap=document.createElement('div');wrap.className='cat';wrap.innerHTML='<h3>'+cat.name+(cat.pts===3?' (3 pts)':'')+'</h3><div class="meta">'+(w?'Oficial: '+esc(w):'Sem vencedor oficial')+'</div>';var noms=document.createElement('div');noms.className='noms';cat.noms.forEach(function(n){var b=document.createElement('button');b.className='nom'+(mine[cat.id]===n?' on':'')+(w===n?' win':'');b.textContent=n;b.onclick=function(){if(!pid)return alert('Adicione um amigo primeiro.');state.votes[pid]=state.votes[pid]||{};state.votes[pid][cat.id]=n;save();renderCats();renderBoard()};noms.appendChild(b)});wrap.appendChild(noms);var bar=document.createElement('div');bar.className='toolbar';var sel=document.createElement('select');sel.innerHTML='<option value="">Vencedor oficial...</option>'+cat.noms.map(function(n){return'<option'+(w===n?' selected':'')+'>'+esc(n)+'</option>'}).join('');sel.onchange=function(){if(sel.value){state.winners[cat.id]=sel.value;save();renderAll()}};var undo=document.createElement('button');undo.textContent='Desfazer oficial';undo.onclick=function(){delete state.winners[cat.id];save();renderAll()};bar.appendChild(sel);bar.appendChild(undo);wrap.appendChild(bar);root.appendChild(wrap)})}
-function scores(){return state.people.map(function(p){var points=0,hits=0,voted=0,detail=[];CATS.forEach(function(cat){var v=(state.votes[p.id]||{})[cat.id];if(v)voted++;var w=state.winners[cat.id];if(v&&w){if(v===w){points+=pts(cat.id);hits++;detail.push({ok:true,cat:cat.name,v:v})}else detail.push({ok:false,cat:cat.name,v:v,w:w})}});return{id:p.id,name:p.name,points:points,hits:hits,voted:voted,detail:detail}}).sort(function(a,b){return b.points-a.points||b.hits-a.hits})}
-function renderBoard(){var list=scores();document.getElementById('progressText').textContent=Object.keys(state.winners).length+' de '+CATS.length+' categorias anunciadas';document.getElementById('board').innerHTML=list.length?list.map(function(p,i){return'<div class="score"><b>'+(i+1)+'</b><span>'+esc(p.name)+' <span class="pill">'+p.hits+' acertos / '+p.voted+' palpites</span></span><b>'+p.points+' pts</b></div>'}).join(''):'<p class="pill">Ninguem na mesa ainda.</p>';document.getElementById('details').innerHTML=list.map(function(p){return'<h3>'+esc(p.name)+'</h3><ul>'+(p.detail.map(function(d){return'<li>'+(d.ok?'<span class="ok">acertou</span>':'errou')+' '+esc(d.cat)+': '+esc(d.v)+(d.ok?'':' (foi '+esc(d.w)+')')+'</li>'}).join('')||'<li class="pill">Sem resultado ainda.</li>')+'</ul>'}).join('')}
-function renderAll(){renderFriends();renderCats();renderBoard();document.getElementById('notes').value=state.notes||''}
-document.getElementById('add').onclick=function(){var n=document.getElementById('name').value.trim();if(!n)return;var p={id:uid(),name:n};state.people.push(p);state.voter=p.id;document.getElementById('name').value='';save();renderAll()};
-document.getElementById('name').addEventListener('keydown',function(e){if(e.key==='Enter')document.getElementById('add').click()});
-document.getElementById('voter').onchange=function(e){state.voter=e.target.value;save();renderCats()};
-document.getElementById('clearPerson').onclick=function(){if(!state.voter)return;state.votes[state.voter]={};save();renderAll()};
-document.getElementById('notes').oninput=function(e){state.notes=e.target.value;save()};
-document.getElementById('export').onclick=function(){var b=new Blob([JSON.stringify(state,null,2)],{type:'application/json'});var a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='tga-2026-amigos.json';a.click()};
-document.getElementById('importBtn').onclick=function(){document.getElementById('file').click()};
-document.getElementById('file').onchange=function(e){var f=e.target.files[0];if(!f)return;f.text().then(function(t){var d=JSON.parse(t);if(!d.people||!d.votes)return alert('JSON invalido.');state=d;save();renderAll()})};
+function setStatus(t){document.getElementById('status').textContent=t}
+async function load(){
+  var a=await sb.from('people').select('name');
+  var b=await sb.from('votes').select('person,cat,pick');
+  var c=await sb.from('winners').select('cat,pick');
+  if(a.error||b.error||c.error){setStatus('Erro ao conectar: '+((a.error||b.error||c.error).message));return}
+  people=a.data.map(function(r){return r.name});
+  votes=b.data;
+  winners={};c.data.forEach(function(r){winners[r.cat]=r.pick});
+  setStatus('Ao vivo: '+people.length+' na mesa');
+  renderCats();renderBoard();
+}
+function myVote(cat){var v=votes.filter(function(x){return x.person===me&&x.cat===cat})[0];return v?v.pick:null}
+function renderCats(){
+  document.getElementById('who').textContent=me?('Votando como '+me):'Entre com seu nome para votar.';
+  var host=document.getElementById('host').checked;
+  var root=document.getElementById('cats');root.innerHTML='<h2>Palpites</h2>';
+  CATS.forEach(function(cat){
+    var w=winners[cat.id];var mine=myVote(cat.id);
+    var wrap=document.createElement('div');wrap.className='cat';
+    wrap.innerHTML='<h3>'+cat.name+(cat.pts===3?' (3 pts)':'')+'</h3><div class="meta">'+(w?'Oficial: '+esc(w):'Sem vencedor oficial')+'</div>';
+    var noms=document.createElement('div');noms.className='noms';
+    cat.noms.forEach(function(n){
+      var b=document.createElement('button');b.className='nom'+(mine===n?' on':'')+(w===n?' win':'');b.textContent=n;
+      b.onclick=async function(){
+        if(!me)return alert('Entre com seu nome primeiro.');
+        var r=await sb.from('votes').upsert({person:me,cat:cat.id,pick:n},{onConflict:'person,cat'});
+        if(r.error)return alert(r.error.message);
+        load();
+      };
+      noms.appendChild(b);
+    });
+    wrap.appendChild(noms);
+    if(host){
+      var bar=document.createElement('div');bar.className='toolbar';
+      var sel=document.createElement('select');
+      sel.innerHTML='<option value="">Vencedor oficial...</option>'+cat.noms.map(function(n){return'<option'+(w===n?' selected':'')+'>'+esc(n)+'</option>'}).join('');
+      sel.onchange=async function(){if(!sel.value)return;var r=await sb.from('winners').upsert({cat:cat.id,pick:sel.value},{onConflict:'cat'});if(r.error)alert(r.error.message);load()};
+      var undo=document.createElement('button');undo.textContent='Desfazer oficial';
+      undo.onclick=async function(){await sb.from('winners').delete().eq('cat',cat.id);load()};
+      bar.appendChild(sel);bar.appendChild(undo);wrap.appendChild(bar);
+    }
+    root.appendChild(wrap);
+  });
+}
+function scores(){
+  return people.map(function(name){
+    var points=0,hits=0,voted=0,detail=[];
+    CATS.forEach(function(cat){
+      var v=votes.filter(function(x){return x.person===name&&x.cat===cat.id})[0];
+      if(v)voted++;
+      var w=winners[cat.id];
+      if(v&&w){if(v.pick===w){points+=pts(cat.id);hits++;detail.push({ok:true,cat:cat.name,v:v.pick})}else detail.push({ok:false,cat:cat.name,v:v.pick,w:w})}
+    });
+    return{name:name,points:points,hits:hits,voted:voted,detail:detail};
+  }).sort(function(a,b){return b.points-a.points||b.hits-a.hits||a.name.localeCompare(b.name)});
+}
+function renderBoard(){
+  var list=scores();
+  document.getElementById('progressText').textContent=Object.keys(winners).length+' de '+CATS.length+' categorias anunciadas';
+  document.getElementById('board').innerHTML=list.length?list.map(function(p,i){return'<div class="score"><b>'+(i+1)+'</b><span>'+esc(p.name)+' <span class="pill">'+p.hits+' acertos / '+p.voted+' palpites</span></span><b>'+p.points+' pts</b></div>'}).join(''):'<p class="pill">Ninguem na mesa ainda.</p>';
+  document.getElementById('details').innerHTML=list.map(function(p){return'<h3>'+esc(p.name)+'</h3><ul>'+(p.detail.map(function(d){return'<li>'+(d.ok?'<span class="ok">acertou</span>':'errou')+' '+esc(d.cat)+': '+esc(d.v)+(d.ok?'':' (foi '+esc(d.w)+')')+'</li>'}).join('')||'<li class="pill">Sem resultado ainda.</li>')+'</ul>'}).join('');
+}
+document.getElementById('enter').onclick=async function(){
+  var n=document.getElementById('name').value.trim();if(!n)return;
+  var r=await sb.from('people').upsert({name:n},{onConflict:'name'});
+  if(r.error)return alert(r.error.message);
+  me=n;localStorage.setItem('tga-me',me);document.getElementById('join').classList.add('hidden');load();
+};
+document.getElementById('name').addEventListener('keydown',function(e){if(e.key==='Enter')document.getElementById('enter').click()});
+document.getElementById('host').onchange=renderCats;
+if(me){document.getElementById('join').classList.add('hidden')}
 document.querySelectorAll('nav button').forEach(function(btn){btn.onclick=function(){document.querySelectorAll('nav button').forEach(function(b){b.classList.remove('active')});btn.classList.add('active');['live','vote','board'].forEach(function(id){document.getElementById('tab-'+id).classList.toggle('hidden',btn.dataset.tab!==id)})}});
 function tick(){var d=new Date('2026-12-10T21:30:00-03:00')-new Date();var el=document.getElementById('countdown');if(d>0){var h=Math.floor(d/36e5),m=Math.floor(d%36e5/6e4),s=Math.floor(d%6e4/1e3);el.textContent='Comeca em '+[h,m,s].map(function(n){return String(n).padStart(2,'0')}).join(':')}else el.textContent='A live ja comecou'}
-tick();setInterval(tick,1000);renderAll();
+tick();setInterval(tick,1000);
+sb.channel('tga').on('postgres_changes',{event:'*',schema:'public'},function(){load()}).subscribe();
+setInterval(load,8000);
+load();
 </script>
 </body>
 </html>
